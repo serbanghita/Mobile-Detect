@@ -290,6 +290,76 @@ final class MobileDetectGeneralTest extends TestCase
     }
 
     /**
+     * An instance reused for several requests must not answer with the User-Agent of an earlier one.
+     * @throws MobileDetectException
+     */
+    public function testSetHttpHeadersResetsTheUserAgent()
+    {
+        $iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+
+        $detect = new MobileDetect();
+        $detect->setHttpHeaders(['HTTP_USER_AGENT' => $iphone]);
+        $this->assertTrue($detect->isMobile());
+
+        // Next request: headers, but no User-Agent among them.
+        $detect->setHttpHeaders(['HTTP_ACCEPT' => 'text/html']);
+        $this->assertSame('', $detect->getUserAgent());
+        $this->assertFalse($detect->isMobile());
+        $this->assertFalse($detect->isiPhone());
+
+        // Next request: no header at all.
+        $detect->setHttpHeaders(['HTTP_USER_AGENT' => $iphone]);
+        $detect->setHttpHeaders([]);
+        $this->assertSame('', $detect->getUserAgent());
+        $this->assertFalse($detect->isMobile());
+
+        // Same for a User-Agent that the CloudFront viewer headers put in place.
+        $detect->setHttpHeaders(['HTTP_CLOUDFRONT_IS_MOBILE_VIEWER' => 'true']);
+        $this->assertTrue($detect->isMobile());
+        $detect->setHttpHeaders(['HTTP_ACCEPT' => 'text/html']);
+        $this->assertSame('', $detect->getUserAgent());
+        $this->assertFalse($detect->isMobile());
+    }
+
+    /**
+     * Without auto-init an instance has no User-Agent until one is given, and it goes back to that.
+     */
+    public function testSetHttpHeadersResetsTheUserAgentWhenAutoInitOfHttpHeadersIsFalse()
+    {
+        $detect = new MobileDetect(null, ['autoInitOfHttpHeaders' => false]);
+        $detect->setHttpHeaders(['HTTP_USER_AGENT' => 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148']);
+        $this->assertTrue($detect->isMobile());
+
+        $detect->setHttpHeaders(['HTTP_ACCEPT' => 'text/html']);
+        $this->assertNull($detect->getUserAgent());
+
+        $this->expectException(MobileDetectException::class);
+        $this->expectExceptionMessage('No valid user-agent has been set.');
+        $detect->isMobile();
+    }
+
+    /**
+     * A User-Agent set by hand is not tied to the headers, so new headers do not remove it.
+     * @throws MobileDetectException
+     */
+    public function testSetHttpHeadersKeepsAUserAgentSetByHand()
+    {
+        $iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+
+        $detect = new MobileDetect();
+        $detect->setUserAgent($iphone);
+        $detect->setHttpHeaders(['HTTP_ACCEPT' => 'text/html']);
+        $this->assertSame($iphone, $detect->getUserAgent());
+        $this->assertTrue($detect->isMobile());
+
+        // Also when headers had set one before it.
+        $detect->setHttpHeaders(['HTTP_USER_AGENT' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)']);
+        $detect->setUserAgent($iphone);
+        $detect->setHttpHeaders([]);
+        $this->assertSame($iphone, $detect->getUserAgent());
+    }
+
+    /**
      * Read response from cloudfront, if the cloudfront headers are detected
      * @throws MobileDetectException
      */
