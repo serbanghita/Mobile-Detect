@@ -288,6 +288,13 @@ class MobileDetect
     protected ?string $userAgent = null;
 
     /**
+     * Whether the current User-Agent was derived from HTTP headers by setHttpHeaders(),
+     * as opposed to being set by hand with setUserAgent().
+     * @var bool
+     */
+    protected bool $userAgentFromHttpHeaders = false;
+
+    /**
      * HTTP headers in the PHP-flavor. So HTTP_USER_AGENT and SERVER_SOFTWARE.
      * @var array
      */
@@ -1129,6 +1136,11 @@ class MobileDetect
     /**
      * Set the HTTP Headers. Must be PHP-flavored. This method will reset existing headers.
      *
+     * The User-Agent follows the headers: it is derived from the ones passed here. When they carry
+     * none, a User-Agent that an earlier setHttpHeaders() call derived (the constructor's auto-init
+     * included) is dropped, so an instance that serves many HTTP requests never answers with the
+     * User-Agent of an earlier request. A User-Agent set by hand with setUserAgent() is kept.
+     *
      * @param array $httpHeaders The headers to set. If null, then using PHP's _SERVER to extract
      *                           the headers. The default null is left for backwards compatibility.
      */
@@ -1136,12 +1148,6 @@ class MobileDetect
     {
         $this->httpHeaders = $httpHeaders;
 
-        // Don't process any further if no actual HTTP headers were set.
-        if (count($httpHeaders) === 0) {
-            return;
-        }
-
-        // Setting new HTTP headers automatically resets the User-Agent.
         // Set current User-Agent from known User-Agent-like HTTP header(s).
         $userAgent = "";
         foreach ($this->getUaHttpHeaders() as $altHeader) {
@@ -1150,8 +1156,14 @@ class MobileDetect
             }
         }
 
+        $fromHttpHeaders = $this->userAgentFromHttpHeaders;
         if (!empty($userAgent)) {
             $this->setUserAgent($userAgent);
+            $fromHttpHeaders = true;
+        } elseif ($fromHttpHeaders) {
+            // No User-Agent in these headers and the current one came from earlier headers:
+            // go back to what a new instance holds.
+            $this->userAgent = $this->config['autoInitOfHttpHeaders'] ? '' : null;
         }
 
         // Override User-Agent string if 'Amazon Cloudfront' specific HTTP headers are present.
@@ -1163,7 +1175,11 @@ class MobileDetect
             )
         ) {
             $this->setUserAgent(static::$cloudFrontUA);
+            $fromHttpHeaders = true;
         }
+
+        // setUserAgent() marks the User-Agent as set by hand. Here it came from the headers.
+        $this->userAgentFromHttpHeaders = $fromHttpHeaders;
     }
 
     /**
@@ -1270,6 +1286,7 @@ class MobileDetect
     public function setUserAgent(string $userAgent): string
     {
         $preparedUserAgent = $this->prepareUserAgent($userAgent);
+        $this->userAgentFromHttpHeaders = false;
         return $this->userAgent = $preparedUserAgent;
     }
 
