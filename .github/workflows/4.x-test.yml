@@ -12,12 +12,10 @@ on:
       - '.github/**'
       - 'scripts/**'
 
+  # No path filter here: the ruleset on 4.x requires the "tests" job below,
+  # so every pull request has to produce it.
   pull_request:
     branches: ['4.x']
-    paths-ignore:
-      - '*.md'
-      - '.github/**'
-      - 'scripts/**'
 
 permissions:
   contents: read
@@ -88,3 +86,19 @@ jobs:
 
       - name: Run tests
         run: vendor/bin/phpunit -c tests/phpunit.xml
+
+  # The one status the ruleset on 4.x requires. Its name does not change when the
+  # matrices above do. always() matters: a skipped required job counts as passed.
+  tests:
+    if: always()
+    needs: [run, psr16-compat]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            [ "$result" = "success" ] || exit 1
+          done
