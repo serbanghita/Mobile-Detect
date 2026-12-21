@@ -462,6 +462,9 @@ final class MobileDetectGeneralTest extends TestCase
                 'HTTP_X_WAP_PROFILE' => 'hello',
             ]],
             [[
+                'HTTP_SEC_CH_UA_MOBILE' => '?1',
+            ]],
+            [[
                 'HTTP_X_WAP_CLIENTID' => ''
             ]],
             [[
@@ -537,6 +540,9 @@ final class MobileDetectGeneralTest extends TestCase
             // Note: the device could be a mobile but doesn't want a "mobile" experience.
             [[
                 'Sec-CH-UA-Mobile' => '?0'
+            ]],
+            [[
+                'HTTP_SEC_CH_UA_MOBILE' => '?0'
             ]],
         ];
     }
